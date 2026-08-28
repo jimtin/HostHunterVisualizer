@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.secrets/
+artifacts/
+coverage/
+dist/
+node_modules/
+.pnpm-store/
+playwright-report/
+test-results/
+*.log

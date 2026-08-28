@@ -1,0 +1,32 @@
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+
+export async function expectNoSeriousAccessibilityViolations(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  const serious = results.violations.filter(
+    ({ impact }) => impact === "serious" || impact === "critical",
+  );
+  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+}
+
+export async function expectNoPageOverflow(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() => {
+    const viewport = document.documentElement.clientWidth;
+    const offenders = Array.from(document.querySelectorAll("*"))
+      .map((element) => ({
+        name: `${element.tagName.toLocaleLowerCase()}.${element.className}`,
+        right: Math.round(element.getBoundingClientRect().right),
+        width: Math.round(element.getBoundingClientRect().width),
+      }))
+      .filter(({ right }) => right > viewport + 1)
+      .slice(0, 8);
+    return { viewport, page: document.documentElement.scrollWidth, offenders };
+  });
+  expect(overflow.page, JSON.stringify(overflow.offenders, null, 2)).toBeLessThanOrEqual(
+    overflow.viewport + 1,
+  );
+}
+
+export async function expectHostListCount(page: Page, count: number): Promise<void> {
+  await expect(page.getByLabel("Host list").getByRole("button")).toHaveCount(count);
+}

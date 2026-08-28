@@ -1,0 +1,10 @@
+FROM node:24.20.0-bookworm-slim AS node-runtime
+RUN npm install --global pnpm@11.24.0
+
+FROM mcr.microsoft.com/playwright:v1.62.1-noble
+COPY --from=node-runtime /usr/local /usr/local
+WORKDIR /workspace
+COPY . .
+RUN pnpm install --frozen-lockfile
+ENV CI=true
+CMD ["pnpm", "test:e2e"]
