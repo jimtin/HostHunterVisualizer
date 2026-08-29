@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { formatDate, hostLabel, membershipLabel } from "../format";
 import type { HostSummary } from "../types";
 
@@ -6,11 +7,34 @@ interface HostListProps {
   selectedId: string | null;
   total: number;
   onSelect: (endpointId: string) => void;
+  compact?: boolean;
+  open?: boolean;
+  onClose?: () => void;
+  onViewAll?: () => void;
 }
 
-export function HostList({ hosts, selectedId, total, onSelect }: HostListProps) {
+export function HostList({
+  hosts,
+  selectedId,
+  total,
+  onSelect,
+  compact = false,
+  open = true,
+  onClose,
+  onViewAll,
+}: HostListProps) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (compact && open) closeRef.current?.focus();
+  }, [compact, open]);
+
   return (
-    <section aria-label="Host list" className="host-list-panel">
+    <section
+      aria-label={compact ? "Host roster" : "Host list"}
+      className={`host-list-panel ${compact ? "host-list-drawer" : ""}`}
+      hidden={compact && !open}
+      role={compact ? "dialog" : undefined}
+    >
       <div className="panel-heading">
         <div>
           <p className="eyebrow">Endpoints</p>
@@ -23,11 +47,27 @@ export function HostList({ hosts, selectedId, total, onSelect }: HostListProps) 
         >
           {hosts.length}/{total}
         </span>
+        {compact && (
+          <button
+            aria-label="Close host roster"
+            className="icon-button panel-close"
+            onClick={onClose}
+            ref={closeRef}
+            type="button"
+          >
+            ×
+          </button>
+        )}
       </div>
       {hosts.length === 0 ? (
         <div className="compact-empty">
           <strong>No hosts match</strong>
           <span>Adjust or clear the active filters.</span>
+          {onViewAll && (
+            <button className="button button-secondary" onClick={onViewAll} type="button">
+              View all hosts
+            </button>
+          )}
         </div>
       ) : (
         <ul className="host-list" aria-label="Hosts">

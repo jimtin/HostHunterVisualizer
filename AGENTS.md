@@ -5,8 +5,11 @@
 - Phase 1 accepts and displays versioned HostHunter CIM host observations.
 - Domain or workgroup values are explicit observations. Missing membership is
   `Unknown` and must never be inferred.
-- Process ingestion, process trees/timelines, ECharts, EVTX parsing, browser
-  collection controls, remote access, and saved history are out of scope.
+- A unified forensic-record endpoint accepts registered, canonical HostHunter
+  CIM JSON. The first registered type is `process.start/1.0.0`, normalized by
+  HostHunter from Windows Security Event 4688 versions 0, 1, and 2.
+- Raw EVTX/XML, native-field decoding, browser collection controls, remote
+  access, and saved history remain out of scope.
 - HostHunter source evidence is never modified or deleted by this repository.
 
 ## Canonical proof

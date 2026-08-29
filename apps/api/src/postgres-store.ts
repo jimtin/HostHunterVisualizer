@@ -1,12 +1,17 @@
 import { Pool, type PoolClient } from "pg";
 import { facets, hostDetail, summarize } from "./summary.js";
 import {
+  type ForensicEventReceipt,
   type HostDetail,
   type HostSummary,
   InactiveRun,
   type InvestigationResponse,
   type Observation,
   type ObservationReceipt,
+  type ProcessStartEvent,
+  type ProcessStartItem,
+  type ProcessWindowResponse,
+  type ProducerStatus,
   type RevisionEvent,
   type RunReceipt,
   type RunRequest,
@@ -39,6 +44,21 @@ export class PostgresStore implements Store {
     } catch {
       return false;
     }
+  }
+
+  async producerStatus(): Promise<ProducerStatus> {
+    const result = await this.pool.query<{ collection_run_id: string }>(
+      "SELECT collection_run_id FROM collection_runs WHERE is_active",
+    );
+    return {
+      status: "ready",
+      service: "hosthunter-visualizer",
+      api_version: "1.0.0",
+      collection_run_schema_version: "1.0.0",
+      host_observation_schema_version: "1.0.0",
+      process_event_schema_version: "1.0.0",
+      active_collection_run_id: result.rows[0]?.collection_run_id ?? null,
+    };
   }
 
   private async transaction<T>(callback: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -227,6 +247,250 @@ export class PostgresStore implements Store {
         received_at: inserted.rows[0]!.received_at.toISOString(),
       };
     });
+  }
+
+  async ingestForensicEvent(
+    event: ProcessStartEvent,
+    rawBody: Buffer,
+    digest: string,
+  ): Promise<ForensicEventReceipt> {
+    return this.transaction(async (client) => {
+      const runId = event.hosthunter.collection_run.id;
+      await client.query("SELECT pg_advisory_xact_lock(748191712)");
+      const active = await client.query(
+        "SELECT 1 FROM collection_runs WHERE collection_run_id=$1 AND is_active",
+        [runId],
+      );
+      if (!active.rowCount) throw new InactiveRun("collection run is not active");
+      const existing = await client.query<{
+        request_sha256: string;
+        endpoint_id: string;
+        received_at: Date;
+        processing_state: ForensicEventReceipt["processing_state"];
+      }>(
+        "SELECT request_sha256,endpoint_id,received_at,processing_state FROM forensic_events WHERE event_id=$1",
+        [event.event.id],
+      );
+      if (existing.rowCount) {
+        const row = existing.rows[0]!;
+        if (row.request_sha256 !== digest)
+          throw new StoreConflict("event ID has different immutable bytes");
+        return {
+          status: "replayed",
+          collection_run_id: runId,
+          event_id: event.event.id,
+          host_id: row.endpoint_id,
+          event_type: "process.start",
+          schema_version: "1.0.0",
+          processing_state: row.processing_state,
+          content_sha256: digest,
+          received_at: row.received_at.toISOString(),
+        };
+      }
+      let inserted: { received_at: Date };
+      try {
+        const result = await client.query<{ received_at: Date }>(
+          `INSERT INTO forensic_events(event_id,collection_run_id,endpoint_id,event_type,schema_version,occurred_at,source_provider,source_channel,source_event_code,source_event_version,source_record_id,request_sha256,request_body,document)
+           VALUES($1,$2,$3,'process.start','1.0.0',$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING received_at`,
+          [
+            event.event.id,
+            runId,
+            event.host.id,
+            event["@timestamp"],
+            event.hosthunter.source.provider,
+            event.hosthunter.source.channel,
+            event.hosthunter.source.event_code,
+            event.hosthunter.source.event_version,
+            event.hosthunter.source.record_id,
+            digest,
+            rawBody,
+            event,
+          ],
+        );
+        inserted = result.rows[0]!;
+      } catch (error) {
+        if ((error as { code?: string }).code === "23505")
+          throw new StoreConflict("source event already has a different identity");
+        throw error;
+      }
+      await client.query(
+        "INSERT INTO revision_events(collection_run_id,kind,endpoint_id) VALUES($1,'forensic-event',$2)",
+        [runId, event.host.id],
+      );
+      return {
+        status: "created",
+        collection_run_id: runId,
+        event_id: event.event.id,
+        host_id: event.host.id,
+        event_type: "process.start",
+        schema_version: "1.0.0",
+        processing_state: "pending",
+        content_sha256: digest,
+        received_at: inserted.received_at.toISOString(),
+      };
+    });
+  }
+
+  async processPendingEvents(limit = 100): Promise<number> {
+    await this.pool.query(
+      `UPDATE forensic_events
+       SET processing_state='retryable_failure',processing_error_code='worker_interrupted',next_attempt_at=now()
+       WHERE processing_state='processing' AND next_attempt_at<=now()`,
+    );
+    const selected = await this.pool.query<{ event_id: string; document: ProcessStartEvent }>(
+      `UPDATE forensic_events SET processing_state='processing',processing_attempts=processing_attempts+1,next_attempt_at=now()+interval '5 minutes'
+       WHERE event_id IN (SELECT event_id FROM forensic_events WHERE event_type='process.start' AND processing_state IN ('pending','retryable_failure') AND next_attempt_at<=now() ORDER BY received_at FOR UPDATE SKIP LOCKED LIMIT $1)
+       RETURNING event_id,document`,
+      [Math.max(1, Math.min(limit, 1000))],
+    );
+    let completed = 0;
+    for (const row of selected.rows) {
+      const event = row.document;
+      try {
+        await this.transaction(async (client) => {
+          const candidates = await client.query<{ event_id: string; occurred_at: Date }>(
+            `SELECT event_id,occurred_at FROM process_start_projections WHERE collection_run_id=$1 AND endpoint_id=$2 AND pid=$3 AND occurred_at<=$4 ORDER BY occurred_at DESC,event_id LIMIT 2`,
+            [
+              event.hosthunter.collection_run.id,
+              event.host.id,
+              event.process.parent.pid,
+              event["@timestamp"],
+            ],
+          );
+          const parent = candidates.rows[0];
+          const ambiguous =
+            parent &&
+            candidates.rows[1] &&
+            parent.occurred_at.getTime() === candidates.rows[1].occurred_at.getTime();
+          const parentEventId = parent && !ambiguous ? parent.event_id : null;
+          await client.query(
+            `INSERT INTO process_start_projections(event_id,collection_run_id,endpoint_id,process_instance_id,pid,name,executable,command_line,token_elevation,integrity_level,parent_pid,parent_event_id,correlation_quality,occurred_at,evidence)
+             VALUES($1,$2,$3,$1,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+             ON CONFLICT(event_id) DO NOTHING`,
+            [
+              event.event.id,
+              event.hosthunter.collection_run.id,
+              event.host.id,
+              event.process.pid,
+              event.process.name,
+              event.process.executable,
+              event.process.command_line ?? null,
+              event.process.token_elevation,
+              event.process.integrity_level ?? null,
+              event.process.parent.pid,
+              parentEventId,
+              parentEventId ? "derived" : "unresolved",
+              event["@timestamp"],
+              event,
+            ],
+          );
+          await client.query(
+            "UPDATE forensic_events SET processing_state='completed',processing_error_code=NULL WHERE event_id=$1",
+            [event.event.id],
+          );
+          await client.query(
+            "INSERT INTO revision_events(collection_run_id,kind,endpoint_id) VALUES($1,'process-projection',$2)",
+            [event.hosthunter.collection_run.id, event.host.id],
+          );
+        });
+        completed += 1;
+      } catch {
+        await this.pool.query(
+          "UPDATE forensic_events SET processing_state=CASE WHEN processing_attempts>=5 THEN 'terminal_failure' ELSE 'retryable_failure' END,processing_error_code='projection_failed',next_attempt_at=now()+interval '5 seconds' WHERE event_id=$1",
+          [row.event_id],
+        );
+      }
+    }
+    return completed;
+  }
+
+  async processWindow(
+    endpointId: string,
+    options: { limit: number; search?: string; from?: string; to?: string },
+  ): Promise<ProcessWindowResponse> {
+    const limit = Math.max(1, Math.min(options.limit, 500));
+    const result = await this.pool.query<{
+      event_id: string;
+      process_instance_id: string;
+      pid: string;
+      name: string;
+      executable: string;
+      command_line: string | null;
+      token_elevation: string;
+      integrity_level: string | null;
+      parent_pid: string;
+      parent_event_id: string | null;
+      correlation_quality: "derived" | "unresolved";
+      occurred_at: Date;
+      evidence: Record<string, unknown>;
+    }>(
+      `SELECT p.event_id,p.process_instance_id,p.pid::text,p.name,p.executable,p.command_line,p.token_elevation,p.integrity_level,p.parent_pid::text,p.parent_event_id,p.correlation_quality,p.occurred_at,p.evidence
+       FROM process_start_projections p JOIN collection_runs r USING(collection_run_id)
+       WHERE r.is_active AND p.endpoint_id=$1
+         AND ($2::text IS NULL OR p.name ILIKE '%'||$2||'%' OR p.executable ILIKE '%'||$2||'%' OR COALESCE(p.command_line,'') ILIKE '%'||$2||'%')
+         AND ($3::timestamptz IS NULL OR p.occurred_at >= $3) AND ($4::timestamptz IS NULL OR p.occurred_at <= $4)
+       ORDER BY p.occurred_at DESC,p.event_id LIMIT $5`,
+      [endpointId, options.search ?? null, options.from ?? null, options.to ?? null, limit + 1],
+    );
+    const rows = result.rows.slice(0, limit);
+    const processing = await this.pool.query<{
+      pending: string;
+      retrying: string;
+      failed: string;
+    }>(
+      `SELECT
+         count(*) FILTER (WHERE f.processing_state IN ('pending','processing'))::text AS pending,
+         count(*) FILTER (WHERE f.processing_state='retryable_failure')::text AS retrying,
+         count(*) FILTER (WHERE f.processing_state='terminal_failure')::text AS failed
+       FROM forensic_events f JOIN collection_runs r USING(collection_run_id)
+       WHERE r.is_active AND f.endpoint_id=$1 AND f.event_type='process.start'`,
+      [endpointId],
+    );
+    const failures = await this.pool.query<{
+      event_id: string;
+      processing_error_code: string | null;
+      document: Record<string, unknown>;
+    }>(
+      `SELECT f.event_id,f.processing_error_code,f.document
+       FROM forensic_events f JOIN collection_runs r USING(collection_run_id)
+       WHERE r.is_active AND f.endpoint_id=$1 AND f.event_type='process.start'
+         AND f.processing_state='terminal_failure'
+       ORDER BY f.received_at DESC LIMIT 25`,
+      [endpointId],
+    );
+    const items: ProcessStartItem[] = rows.map((row) => ({
+      event_id: row.event_id,
+      process_instance_id: row.process_instance_id,
+      pid: Number(row.pid),
+      name: row.name,
+      executable: row.executable,
+      ...(row.command_line !== null ? { command_line: row.command_line } : {}),
+      token_elevation: row.token_elevation,
+      ...(row.integrity_level !== null ? { integrity_level: row.integrity_level } : {}),
+      parent_pid: Number(row.parent_pid),
+      ...(row.parent_event_id ? { parent_event_id: row.parent_event_id } : {}),
+      correlation_quality: row.correlation_quality,
+      occurred_at: row.occurred_at.toISOString(),
+      processing_state: "completed",
+      evidence: row.evidence,
+    }));
+    const counts = processing.rows[0] ?? { pending: "0", retrying: "0", failed: "0" };
+    return {
+      endpoint_id: endpointId,
+      items,
+      limit,
+      has_more: result.rows.length > limit,
+      processing: {
+        pending: Number(counts.pending),
+        retrying: Number(counts.retrying),
+        failed: Number(counts.failed),
+        failures: failures.rows.map((failure) => ({
+          event_id: failure.event_id,
+          error_code: failure.processing_error_code ?? "projection_failed",
+          evidence: failure.document,
+        })),
+      },
+    };
   }
 
   async createSession(tokenHash: string, expiresAt: Date): Promise<void> {

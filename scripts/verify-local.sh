@@ -20,4 +20,5 @@ runner="$repo_root/scripts/run-bounded.sh"
 "$runner" 900 "production build" "${compose[@]}" run --rm build
 "$runner" 600 "application startup" "${compose[@]}" up -d database app
 "$runner" 1800 "browser journeys" "${compose[@]}" run --rm e2e
+"$runner" 600 "demo producer journey" "${compose[@]}" run --rm demo-producer
 "$runner" 1800 "security scans" "$repo_root/scripts/security-scan.sh"

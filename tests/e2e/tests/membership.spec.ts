@@ -22,6 +22,10 @@ test("@critical E2E-07 displays missing membership as Unknown and never guesses 
   await expect(details).toContainText("Unknown");
   await expect(details).not.toContainText(/LAB\.EXAMPLE/);
 
-  await page.getByLabel("Membership").selectOption({ label: "Unknown" });
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Host filters" })
+    .getByLabel("Membership", { exact: true })
+    .selectOption({ label: "Unknown" });
   await expect(page.getByLabel("Host list").getByRole("button")).toHaveCount(1);
 });

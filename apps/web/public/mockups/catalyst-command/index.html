@@ -1,0 +1,568 @@
+<!-- biome-ignore-all lint/a11y/noNoninteractiveTabindex: Safari requires the scrollable tab panels themselves to be keyboard focusable. -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="A coded visual prototype for HostHunter by Catalyst Group Solutions."
+    />
+    <title>HostHunter by Catalyst Group Solutions — Catalyst Command prototype</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./prototype.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#topology">Skip to host topology</a>
+
+    <main class="prototype-shell" data-testid="catalyst-command-prototype">
+      <header class="command-header">
+        <a class="brand-lockup" href="#topology" aria-label="HostHunter by Catalyst Group Solutions">
+          <svg class="brand-target" viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="24" cy="24" r="15" />
+            <circle cx="24" cy="24" r="7" />
+            <path d="M24 2v11M24 35v11M2 24h11M35 24h11" />
+            <path d="m16 8 3 5M32 40l-3-5M8 32l5-3M40 16l-5 3" />
+          </svg>
+          <span class="brand-copy">
+            <strong>HostHunter</strong>
+            <span>by Catalyst Group Solutions</span>
+          </span>
+        </a>
+
+        <label class="command-search" for="host-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4 4" />
+          </svg>
+          <span class="sr-only">Search hosts</span>
+          <input
+            id="host-search"
+            type="search"
+            autocomplete="off"
+            placeholder="Search hosts or domains…"
+          />
+          <kbd>/</kbd>
+        </label>
+
+        <div class="header-tools">
+          <div class="filter-wrap">
+            <button
+              class="control-pill"
+              id="filter-trigger"
+              type="button"
+              aria-expanded="false"
+              aria-controls="status-filter-panel"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 5h16l-6 7v5l-4 2v-7z" />
+              </svg>
+              Filters
+              <span class="filter-indicator" aria-hidden="true"></span>
+            </button>
+            <div class="filter-popover" id="status-filter-panel" hidden>
+              <div class="popover-heading">
+                <span>Endpoint status</span>
+                <button class="icon-button compact" data-action="close-filters" type="button">
+                  <span class="sr-only">Close filters</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </div>
+              <fieldset class="status-options">
+                <legend class="sr-only">Filter by endpoint status</legend>
+                <button class="status-option is-active" data-status-filter="all" type="button">
+                  <span class="status-shape status-all" aria-hidden="true"></span>All endpoints
+                </button>
+                <button class="status-option" data-status-filter="live" type="button">
+                  <span class="status-shape status-live" aria-hidden="true"></span>Live
+                </button>
+                <button class="status-option" data-status-filter="warning" type="button">
+                  <span class="status-shape status-warning" aria-hidden="true"></span>Warning
+                </button>
+                <button class="status-option" data-status-filter="critical" type="button">
+                  <span class="status-shape status-critical" aria-hidden="true"></span>Critical
+                </button>
+                <button class="status-option" data-status-filter="offline" type="button">
+                  <span class="status-shape status-offline" aria-hidden="true"></span>Offline
+                </button>
+              </fieldset>
+              <button class="text-button" data-action="clear-filters" type="button">
+                Clear filters
+              </button>
+            </div>
+          </div>
+
+          <div class="live-readout" role="status" aria-label="Mission connection live">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span><strong>Live</strong><small>10 synthetic endpoints</small></span>
+          </div>
+
+          <div class="prototype-badge" title="This surface contains synthetic preview data">
+            Prototype
+          </div>
+        </div>
+      </header>
+
+      <nav class="mobile-command-bar" aria-label="Mobile workspace controls">
+        <button class="mobile-command" data-action="open-roster" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 6h14M5 12h14M5 18h14" />
+          </svg>
+          Hosts
+        </button>
+        <span class="mobile-selection" aria-live="polite">LAB-WS-02 selected</span>
+        <button class="mobile-command" data-action="open-details" type="button">
+          Details
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+        </button>
+      </nav>
+
+      <div class="workspace">
+        <aside
+          class="panel fleet-panel"
+          id="host-roster"
+          aria-label="Host roster"
+          data-open="false"
+        >
+          <div class="panel-heading fleet-heading">
+            <div>
+              <span class="section-kicker">Active mission</span>
+              <h1>Endpoint fleet</h1>
+            </div>
+            <button class="icon-button drawer-close" data-action="close-roster" type="button">
+              <span class="sr-only">Close host roster</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+
+          <div class="fleet-summary">
+            <span><i class="live-dot" aria-hidden="true"></i><strong id="visible-host-count">10</strong> hosts</span>
+            <span id="active-filter-label">All statuses</span>
+          </div>
+
+          <nav class="host-list" aria-label="Host list">
+            <button
+              class="host-list-item"
+              data-host-id="lab-ws-01"
+              data-status="live"
+              data-search="lab-ws-01 lab.example windows 11 pro"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-live" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>LAB-WS-01</strong><small>LAB.EXAMPLE</small></span>
+              <span class="status-pin live" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item is-selected"
+              data-host-id="lab-ws-02"
+              data-status="live"
+              data-search="lab-ws-02 lab.example windows 11 pro"
+              type="button"
+              aria-pressed="true"
+            >
+              <span class="mini-node status-ring-live" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>LAB-WS-02</strong><small>LAB.EXAMPLE</small></span>
+              <span class="status-pin live" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item"
+              data-host-id="lab-ws-03"
+              data-status="live"
+              data-search="lab-ws-03 lab.example windows 11 enterprise"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-live" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>LAB-WS-03</strong><small>LAB.EXAMPLE</small></span>
+              <span class="status-pin live" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item"
+              data-host-id="dev-ws-01"
+              data-status="live"
+              data-search="dev-ws-01 dev.example windows 11 pro"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-live" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>DEV-WS-01</strong><small>DEV.EXAMPLE</small></span>
+              <span class="status-pin live" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item"
+              data-host-id="dev-srv-01"
+              data-status="live"
+              data-search="dev-srv-01 dev.example windows server 2025"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-live" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>DEV-SRV-01</strong><small>DEV.EXAMPLE</small></span>
+              <span class="status-pin live" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item"
+              data-host-id="build-agent-01"
+              data-status="offline"
+              data-search="build-agent-01 dev.example ubuntu linux"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-offline" aria-hidden="true"><span class="linux-mark">L</span></span>
+              <span class="host-list-copy"><strong>BUILD-AGENT-01</strong><small>DEV.EXAMPLE</small></span>
+              <span class="status-pin offline" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item"
+              data-host-id="ops-ws-01"
+              data-status="warning"
+              data-search="ops-ws-01 ops.example windows 10 enterprise"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-warning" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>OPS-WS-01</strong><small>OPS.EXAMPLE</small></span>
+              <span class="status-pin warning" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item"
+              data-host-id="ops-srv-01"
+              data-status="critical"
+              data-search="ops-srv-01 ops.example windows server 2022"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-critical" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>OPS-SRV-01</strong><small>OPS.EXAMPLE</small></span>
+              <span class="status-pin critical" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item"
+              data-host-id="files-srv-01"
+              data-status="live"
+              data-search="files-srv-01 lab.example windows server 2025"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-live" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>FILES-SRV-01</strong><small>LAB.EXAMPLE</small></span>
+              <span class="status-pin live" aria-hidden="true"></span>
+            </button>
+            <button
+              class="host-list-item"
+              data-host-id="field-laptop-07"
+              data-status="offline"
+              data-search="field-laptop-07 unknown windows 11 pro workgroup"
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="mini-node status-ring-offline" aria-hidden="true"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span>
+              <span class="host-list-copy"><strong>FIELD-LAPTOP-07</strong><small>Unknown</small></span>
+              <span class="status-pin offline" aria-hidden="true"></span>
+            </button>
+          </nav>
+
+          <div class="no-results" id="no-results" hidden>
+            <span aria-hidden="true">⌕</span>
+            <strong>No hosts match</strong>
+            <button class="text-button" data-action="clear-filters" type="button">View all hosts</button>
+          </div>
+
+          <button class="view-all" data-action="clear-filters" type="button">
+            <span aria-hidden="true">↗</span> View all hosts
+          </button>
+
+          <section class="mission-card" aria-label="Mission status">
+            <div class="mission-title"><span class="live-dot" aria-hidden="true"></span>Mission status</div>
+            <strong>Mission active</strong>
+            <dl>
+              <div><dt>Hosts</dt><dd>10</dd></div>
+              <div><dt>Reported domains</dt><dd>3</dd></div>
+              <div><dt>Membership</dt><dd>Explicit only</dd></div>
+            </dl>
+            <svg class="sparkline" viewBox="0 0 220 44" aria-hidden="true">
+              <path d="M1 38 18 34 32 36 46 23 61 29 78 17 95 23 112 10 128 15 142 4 156 13 174 8 191 19 219 2" />
+              <path class="spark-fill" d="M1 38 18 34 32 36 46 23 61 29 78 17 95 23 112 10 128 15 142 4 156 13 174 8 191 19 219 2V44H1Z" />
+            </svg>
+          </section>
+        </aside>
+
+        <section class="panel topology-panel" id="topology" aria-label="Host topology">
+          <header class="topology-heading">
+            <div>
+              <span class="section-kicker">Membership topology</span>
+              <h2>Active endpoints</h2>
+            </div>
+            <div class="topology-meta">
+              <span><i class="live-dot" aria-hidden="true"></i>Live preview</span>
+              <span>Relationships show reported membership only</span>
+            </div>
+          </header>
+
+          <div class="graph-stage" id="graph-stage" data-zoom="100">
+            <div class="graph-field" id="graph-field">
+              <svg
+                class="membership-map"
+                viewBox="0 0 1000 700"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <defs>
+                  <radialGradient id="hubGlow">
+                    <stop offset="0" stop-color="#bfff00" stop-opacity="0.26" />
+                    <stop offset="1" stop-color="#bfff00" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <ellipse class="domain-boundary" cx="220" cy="205" rx="175" ry="145" />
+                <ellipse class="domain-boundary" cx="790" cy="205" rx="160" ry="140" />
+                <ellipse class="domain-boundary domain-large" cx="505" cy="515" rx="280" ry="160" />
+                <ellipse class="domain-boundary unknown-boundary" cx="895" cy="570" rx="92" ry="82" />
+
+                <g class="membership-edges">
+                  <path d="M220 225 180 128M220 225 120 245M220 225 310 245" />
+                  <path d="M790 225 750 120M790 225 820 245" />
+                  <path d="M505 520 500 308M505 520 380 455M505 520 650 462M505 520 510 574" />
+                  <path class="unknown-edge" d="M895 570 890 546" />
+                </g>
+                <g class="domain-hubs">
+                  <circle cx="220" cy="225" r="58" fill="url(#hubGlow)" />
+                  <circle cx="220" cy="225" r="4" />
+                  <circle cx="790" cy="225" r="58" fill="url(#hubGlow)" />
+                  <circle cx="790" cy="225" r="4" />
+                  <circle cx="505" cy="520" r="72" fill="url(#hubGlow)" />
+                  <circle cx="505" cy="520" r="4" />
+                  <circle class="unknown-hub" cx="895" cy="570" r="4" />
+                </g>
+                <g class="domain-labels">
+                  <text x="220" y="48">DEV.EXAMPLE</text>
+                  <text x="790" y="48">OPS.EXAMPLE</text>
+                  <text x="505" y="685">LAB.EXAMPLE</text>
+                  <text class="unknown-label" x="895" y="462">UNKNOWN</text>
+                </g>
+              </svg>
+
+              <button
+                class="host-node"
+                data-testid="mock-host-node-dev-ws-01"
+                data-host-id="dev-ws-01"
+                data-status="live"
+                style="--x: 18%; --y: 18%; --mx: 20%; --my: 18%"
+                type="button"
+                aria-label="DEV-WS-01, Live, DEV.EXAMPLE"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">DEV-WS-01</span></button>
+              <button
+                class="host-node"
+                data-testid="mock-host-node-dev-srv-01"
+                data-host-id="dev-srv-01"
+                data-status="live"
+                style="--x: 12%; --y: 35%; --mx: 12%; --my: 36%"
+                type="button"
+                aria-label="DEV-SRV-01, Live, DEV.EXAMPLE"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">DEV-SRV-01</span></button>
+              <button
+                class="host-node"
+                data-testid="mock-host-node-build-agent-01"
+                data-host-id="build-agent-01"
+                data-status="offline"
+                style="--x: 31%; --y: 35%; --mx: 36%; --my: 36%"
+                type="button"
+                aria-label="BUILD-AGENT-01, Offline, DEV.EXAMPLE"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="linux-mark">L</span></span><span class="node-label">BUILD-AGENT-01</span></button>
+              <button
+                class="host-node"
+                data-testid="mock-host-node-ops-ws-01"
+                data-host-id="ops-ws-01"
+                data-status="warning"
+                style="--x: 75%; --y: 17%; --mx: 70%; --my: 18%"
+                type="button"
+                aria-label="OPS-WS-01, Warning, OPS.EXAMPLE"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">OPS-WS-01</span></button>
+              <button
+                class="host-node"
+                data-testid="mock-host-node-ops-srv-01"
+                data-host-id="ops-srv-01"
+                data-status="critical"
+                style="--x: 82%; --y: 35%; --mx: 86%; --my: 36%"
+                type="button"
+                aria-label="OPS-SRV-01, Critical, OPS.EXAMPLE"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">OPS-SRV-01</span></button>
+              <button
+                class="host-node is-selected"
+                data-testid="mock-host-node-lab-ws-02"
+                data-host-id="lab-ws-02"
+                data-status="live"
+                style="--x: 50%; --y: 44%; --mx: 50%; --my: 49%"
+                type="button"
+                aria-label="LAB-WS-02, Live, LAB.EXAMPLE"
+                aria-pressed="true"
+              ><span class="selection-marker" aria-hidden="true">✓</span><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">LAB-WS-02</span></button>
+              <button
+                class="host-node"
+                data-testid="mock-host-node-lab-ws-01"
+                data-host-id="lab-ws-01"
+                data-status="live"
+                style="--x: 38%; --y: 65%; --mx: 25%; --my: 59%"
+                type="button"
+                aria-label="LAB-WS-01, Live, LAB.EXAMPLE"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">LAB-WS-01</span></button>
+              <button
+                class="host-node"
+                data-testid="mock-host-node-lab-ws-03"
+                data-host-id="lab-ws-03"
+                data-status="live"
+                style="--x: 65%; --y: 66%; --mx: 74%; --my: 59%"
+                type="button"
+                aria-label="LAB-WS-03, Live, LAB.EXAMPLE"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">LAB-WS-03</span></button>
+              <button
+                class="host-node"
+                data-testid="mock-host-node-files-srv-01"
+                data-host-id="files-srv-01"
+                data-status="live"
+                style="--x: 51%; --y: 82%; --mx: 50%; --my: 75%"
+                type="button"
+                aria-label="FILES-SRV-01, Live, LAB.EXAMPLE"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">FILES-SRV-01</span></button>
+              <button
+                class="host-node"
+                data-testid="mock-host-node-field-laptop-07"
+                data-host-id="field-laptop-07"
+                data-status="offline"
+                style="--x: 89%; --y: 78%; --mx: 88%; --my: 73%"
+                type="button"
+                aria-label="FIELD-LAPTOP-07, Offline, membership Unknown"
+                aria-pressed="false"
+              ><span class="node-disc"><span class="windows-mark"><i></i><i></i><i></i><i></i></span></span><span class="node-label">FIELD-LAPTOP-07</span></button>
+            </div>
+
+            <div class="map-controls" role="toolbar" aria-label="Topology zoom controls">
+              <button type="button" data-action="zoom-in"><span aria-hidden="true">+</span><span class="sr-only">Zoom in</span></button>
+              <output id="zoom-output" aria-live="polite">100%</output>
+              <button type="button" data-action="zoom-out"><span aria-hidden="true">−</span><span class="sr-only">Zoom out</span></button>
+              <button type="button" data-action="reset-zoom"><span aria-hidden="true">◎</span><span class="sr-only">Reset topology zoom</span></button>
+            </div>
+
+            <aside class="map-legend" aria-label="Endpoint status legend">
+              <span><i class="status-pin live" aria-hidden="true"></i>Live</span>
+              <span><i class="status-pin warning" aria-hidden="true"></i>Warning</span>
+              <span><i class="status-pin critical" aria-hidden="true"></i>Critical</span>
+              <span><i class="status-pin offline" aria-hidden="true"></i>Offline</span>
+            </aside>
+          </div>
+        </section>
+
+        <aside
+          class="panel details-panel"
+          id="endpoint-details"
+          aria-label="Endpoint details"
+          data-open="false"
+        >
+          <div class="panel-heading details-heading">
+            <div>
+              <span class="section-kicker">Selected endpoint</span>
+              <h2>Endpoint details</h2>
+            </div>
+            <button class="icon-button drawer-close" data-action="close-details" type="button">
+              <span class="sr-only">Close endpoint details</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+
+          <div class="details-tabs" role="tablist" aria-label="Endpoint detail views">
+            <button
+              id="overview-tab"
+              role="tab"
+              aria-controls="overview-panel"
+              aria-selected="true"
+              tabindex="0"
+              type="button"
+            >Overview</button>
+            <button
+              id="evidence-tab"
+              role="tab"
+              aria-controls="evidence-panel"
+              aria-selected="false"
+              tabindex="-1"
+              type="button"
+            >Evidence</button>
+          </div>
+
+          <div class="details-scroll">
+            <section
+              class="detail-tab-panel"
+              id="overview-panel"
+              role="tabpanel"
+              aria-labelledby="overview-tab"
+              tabindex="0"
+            >
+              <div class="endpoint-hero">
+                <div class="hero-node status-ring-live" data-detail-ring>
+                  <span class="windows-mark" data-detail-os-mark><i></i><i></i><i></i><i></i></span>
+                  <span class="hero-status-pin live" data-detail-status-pin aria-hidden="true"></span>
+                </div>
+                <h3 data-detail="hostname">LAB-WS-02</h3>
+                <p data-detail="membership">LAB.EXAMPLE</p>
+                <span class="status-badge status-badge-live" data-detail="status">Live</span>
+              </div>
+
+              <dl class="fact-list">
+                <div><dt>Operating system</dt><dd data-detail="os">Windows 11 Pro</dd></div>
+                <div><dt>Version</dt><dd data-detail="version">24H2 · Build 26100</dd></div>
+                <div><dt>Hostname</dt><dd data-detail="hostname">LAB-WS-02</dd></div>
+                <div><dt>Membership</dt><dd data-detail="membership">LAB.EXAMPLE</dd></div>
+                <div><dt>Endpoint ID</dt><dd data-detail="endpointId">EP-LAB-002</dd></div>
+                <div><dt>Collection time</dt><dd data-detail="collectedAt">2026-08-29 14:32:10 AEST</dd></div>
+              </dl>
+
+              <div class="truth-note">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6z" /><path d="m8.5 12 2.2 2.2 4.8-5" /></svg>
+                <span><strong>Reported membership only</strong>Domain and workgroup values are never inferred.</span>
+              </div>
+            </section>
+
+            <section
+              class="detail-tab-panel"
+              id="evidence-panel"
+              role="tabpanel"
+              aria-labelledby="evidence-tab"
+              tabindex="0"
+              hidden
+            >
+              <div class="evidence-intro">
+                <span class="section-kicker">Synthetic preview</span>
+                <h3>Collected evidence</h3>
+                <p>This prototype demonstrates the hierarchy of HostHunter evidence without contacting a live endpoint.</p>
+              </div>
+              <dl class="evidence-list">
+                <div><dt>Schema</dt><dd>hosthunter.host-observation.v1</dd></div>
+                <div><dt>Source</dt><dd>Win32_OperatingSystem</dd></div>
+                <div><dt>Caption</dt><dd data-detail="os">Microsoft Windows 11 Pro</dd></div>
+                <div><dt>Version</dt><dd data-detail="rawVersion">10.0.26100</dd></div>
+                <div><dt>Domain source</dt><dd>Win32_ComputerSystem.Domain</dd></div>
+                <div><dt>Reported value</dt><dd data-detail="membership">LAB.EXAMPLE</dd></div>
+                <div><dt>Collection status</dt><dd data-detail="collectionStatus">Complete</dd></div>
+                <div><dt>Observed at</dt><dd data-detail="observedAt">2026-08-29T04:32:10.000Z</dd></div>
+              </dl>
+            </section>
+          </div>
+        </aside>
+      </div>
+
+      <button class="workspace-backdrop" data-action="close-drawers" type="button" tabindex="-1">
+        <span class="sr-only">Close open panel</span>
+      </button>
+
+      <div class="selection-announcement sr-only" aria-live="polite" aria-atomic="true"></div>
+    </main>
+  </body>
+</html>

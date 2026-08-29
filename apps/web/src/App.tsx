@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, openInvestigationEvents } from "./api";
+import { BrandLockup } from "./components/BrandLockup";
 import { Filters } from "./components/Filters";
 import { HostDetails } from "./components/HostDetails";
 import { HostList } from "./components/HostList";
@@ -28,8 +29,20 @@ export function App() {
   const [detailError, setDetailError] = useState("");
   const [detailRetry, setDetailRetry] = useState(0);
   const [graphError, setGraphError] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const refreshInFlight = useRef(false);
   const hasSnapshot = useRef(false);
+  const rosterTriggerRef = useRef<HTMLButtonElement>(null);
+  const detailsTriggerRef = useRef<HTMLButtonElement>(null);
+  const detailReturnRef = useRef<HTMLElement | null>(null);
+
+  const restoreDetailFocus = useCallback(() => {
+    const requested = detailReturnRef.current;
+    const target = requested?.closest("[hidden]") ? detailsTriggerRef.current : requested;
+    (target ?? detailsTriggerRef.current)?.focus();
+  }, []);
 
   const expire = useCallback(() => {
     setAuth("expired");
@@ -73,6 +86,38 @@ export function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const query = window.matchMedia("(max-width: 1279px)");
+    const update = () => {
+      setCompact(query.matches);
+      if (!query.matches) {
+        setRosterOpen(false);
+        setDetailsOpen(false);
+      }
+    };
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!compact || (!rosterOpen && !detailsOpen)) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (rosterOpen) {
+        setRosterOpen(false);
+        requestAnimationFrame(() => rosterTriggerRef.current?.focus());
+      } else {
+        setDetailsOpen(false);
+        requestAnimationFrame(restoreDetailFocus);
+      }
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [compact, detailsOpen, restoreDetailFocus, rosterOpen]);
 
   useEffect(() => {
     if (auth !== "authenticated") return;
@@ -137,10 +182,34 @@ export function App() {
       setDetail(null);
       setFilters(emptyFilters);
       setSelectedId(null);
+      setRosterOpen(false);
+      setDetailsOpen(false);
     }
   }, []);
 
   const graphFailed = useCallback(() => setGraphError(true), []);
+
+  const selectHost = useCallback(
+    (endpointId: string) => {
+      detailReturnRef.current = document.activeElement as HTMLElement | null;
+      setSelectedId(endpointId);
+      if (compact) {
+        setRosterOpen(false);
+        setDetailsOpen(true);
+      }
+    },
+    [compact],
+  );
+
+  const closeRoster = useCallback(() => {
+    setRosterOpen(false);
+    requestAnimationFrame(() => rosterTriggerRef.current?.focus());
+  }, []);
+
+  const closeDetails = useCallback(() => {
+    setDetailsOpen(false);
+    requestAnimationFrame(restoreDetailFocus);
+  }, [restoreDetailFocus]);
 
   if (auth === "checking") {
     return (
@@ -156,29 +225,26 @@ export function App() {
   return (
     <main className="console-shell">
       <header className="console-header">
-        <div className="console-brand">
-          <div className="brand-mark small" aria-hidden="true">
-            HH
+        <BrandLockup compact />
+        {snapshot?.run && snapshot.hosts.length > 0 ? (
+          <Filters filters={filters} hosts={snapshot.hosts} onChange={setFilters} />
+        ) : (
+          <div className="header-placeholder">Local investigation console</div>
+        )}
+        <div className="header-status">
+          <div className="run-summary">
+            <div>
+              <span>Active mission</span>
+              <strong title={snapshot?.run?.collection_run_id}>
+                {snapshot?.run?.collection_run_id ?? "Waiting for HostHunter"}
+              </strong>
+            </div>
+            {snapshot?.run && (
+              <small>
+                Started {formatDate(snapshot.run.started_at)} · rev {snapshot.run.revision}
+              </small>
+            )}
           </div>
-          <div>
-            <p className="eyebrow">HostHunter</p>
-            <h1>Endpoint visualizer</h1>
-          </div>
-        </div>
-        <div className="run-summary">
-          <div>
-            <span>Active collection run</span>
-            <strong title={snapshot?.run?.collection_run_id}>
-              {snapshot?.run?.collection_run_id ?? "Waiting for HostHunter"}
-            </strong>
-          </div>
-          {snapshot?.run && (
-            <small>
-              Started {formatDate(snapshot.run.started_at)} · rev {snapshot.run.revision}
-            </small>
-          )}
-        </div>
-        <div className="header-actions">
           <span className={`connection connection-${connection}`} role="status">
             <i />
             {connection === "connected"
@@ -206,10 +272,6 @@ export function App() {
             Retry
           </button>
         </div>
-      )}
-
-      {snapshot?.run && snapshot.hosts.length > 0 && (
-        <Filters filters={filters} hosts={snapshot.hosts} onChange={setFilters} />
       )}
 
       {loading && !snapshot ? (
@@ -245,8 +307,12 @@ export function App() {
       ) : (
         <div className="workspace">
           <HostList
+            compact={compact}
             hosts={filteredHosts}
-            onSelect={setSelectedId}
+            onClose={closeRoster}
+            onSelect={selectHost}
+            onViewAll={() => setFilters(emptyFilters)}
+            open={rosterOpen}
             selectedId={selectedId}
             total={snapshot.hosts.length}
           />
@@ -269,18 +335,46 @@ export function App() {
             >
               <HostGraph
                 hosts={filteredHosts}
+                missionId={snapshot.run.collection_run_id}
                 onError={graphFailed}
-                onSelect={setSelectedId}
+                onSelect={selectHost}
                 selectedId={selectedId}
               />
             </Suspense>
           )}
           <HostDetails
+            compact={compact}
             detail={detail}
             error={detailError}
             loading={detailLoading}
+            onClose={closeDetails}
             onRetry={() => setDetailRetry((value) => value + 1)}
+            open={detailsOpen}
           />
+          {compact && (
+            <nav aria-label="Compact workspace panels" className="mobile-command-bar">
+              <button onClick={() => setRosterOpen(true)} ref={rosterTriggerRef} type="button">
+                Hosts
+                <span>{filteredHosts.length}</span>
+              </button>
+              <button
+                disabled={!selectedId}
+                onClick={() => setDetailsOpen(true)}
+                ref={detailsTriggerRef}
+                type="button"
+              >
+                Details
+              </button>
+            </nav>
+          )}
+          {compact && (rosterOpen || detailsOpen) && (
+            <button
+              aria-label="Dismiss open panel"
+              className="panel-backdrop"
+              onClick={rosterOpen ? closeRoster : closeDetails}
+              type="button"
+            />
+          )}
         </div>
       )}
     </main>

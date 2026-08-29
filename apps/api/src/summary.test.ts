@@ -8,7 +8,7 @@ import type { Observation } from "./types.js";
 const observation = JSON.parse(
   readFileSync(
     resolve(
-      fileURLToPath(new URL("../../../packages/contracts/examples/", import.meta.url)),
+      fileURLToPath(new URL("../../../CIM_Specification/examples/", import.meta.url)),
       "windows-complete.v1.json",
     ),
     "utf8",

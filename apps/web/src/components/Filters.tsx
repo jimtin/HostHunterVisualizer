@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { emptyFilters } from "../filterHosts";
 import { membershipKey, membershipLabel, osFamilyLabel } from "../format";
 import type { HostFilters, HostSummary } from "../types";
@@ -9,6 +10,8 @@ interface FiltersProps {
 }
 
 export function Filters({ filters, hosts, onChange }: FiltersProps) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const memberships = Array.from(
     new Map(
       hosts.map((host) => [membershipKey(host.membership), membershipLabel(host.membership)]),
@@ -19,71 +22,122 @@ export function Filters({ filters, hosts, onChange }: FiltersProps) {
   ).sort();
   const active = Object.values(filters).some(Boolean);
 
+  function closeFilters() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
   return (
-    <section className="filters" aria-label="Host filters">
+    <section
+      className="command-controls"
+      aria-label="Host search and filters"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.preventDefault();
+          closeFilters();
+        }
+      }}
+    >
       <label className="search-control">
         <span className="sr-only">Search hosts</span>
-        <span aria-hidden="true">⌕</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="m16 16 4 4" />
+        </svg>
         <input
           onChange={(event) => onChange({ ...filters, search: event.target.value })}
-          placeholder="Search hostname, FQDN or endpoint ID"
+          placeholder="Search hosts or domains…"
           type="search"
           value={filters.search}
         />
-      </label>
-      <label>
-        <span className="sr-only">Filter by membership</span>
-        <select
-          aria-label="Membership"
-          onChange={(event) => onChange({ ...filters, membership: event.target.value })}
-          value={filters.membership}
-        >
-          <option value="">All memberships</option>
-          {memberships.map(([value, label]) => (
-            <option key={value} value={value}>
-              {value === "unknown:unknown" ? "Unknown" : label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span className="sr-only">Filter by operating system</span>
-        <select
-          aria-label="Operating system"
-          onChange={(event) => onChange({ ...filters, os: event.target.value })}
-          value={filters.os}
-        >
-          <option value="">All operating systems</option>
-          {osFamilies.map((os) => (
-            <option key={os} value={os}>
-              {osFamilyLabel(os)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span className="sr-only">Filter by collection status</span>
-        <select
-          aria-label="Status"
-          onChange={(event) => onChange({ ...filters, status: event.target.value })}
-          value={filters.status}
-        >
-          <option value="">All statuses</option>
-          <option value="complete">Complete</option>
-          <option value="partial">Partial</option>
-          <option value="unavailable">Unavailable</option>
-          <option value="failed">Failed</option>
-          <option value="stale">Stale</option>
-        </select>
+        <kbd>/</kbd>
       </label>
       <button
-        className="button button-ghost"
-        disabled={!active}
-        onClick={() => onChange(emptyFilters)}
+        aria-label={active ? "Filters, active" : "Filters"}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className={`filter-trigger ${active ? "filter-trigger-active" : ""}`}
+        onClick={() => setOpen((current) => !current)}
+        ref={triggerRef}
         type="button"
       >
-        Clear filters
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h16M7 12h10M10 17h4" />
+        </svg>
+        Filters
+        {active && <span aria-hidden="true" className="active-filter-dot" />}
       </button>
+      {open && (
+        <div aria-label="Host filters" className="filter-popover" role="dialog">
+          <div className="filter-popover-heading">
+            <div>
+              <span className="section-kicker">Refine topology</span>
+              <strong>Host filters</strong>
+            </div>
+            <button
+              aria-label="Close filters"
+              className="icon-button"
+              onClick={closeFilters}
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+          <label>
+            <span>Membership</span>
+            <select
+              aria-label="Membership"
+              onChange={(event) => onChange({ ...filters, membership: event.target.value })}
+              value={filters.membership}
+            >
+              <option value="">All memberships</option>
+              {memberships.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {value === "unknown:unknown" ? "Unknown" : label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Operating system</span>
+            <select
+              aria-label="Operating system"
+              onChange={(event) => onChange({ ...filters, os: event.target.value })}
+              value={filters.os}
+            >
+              <option value="">All operating systems</option>
+              {osFamilies.map((os) => (
+                <option key={os} value={os}>
+                  {osFamilyLabel(os)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Status</span>
+            <select
+              aria-label="Status"
+              onChange={(event) => onChange({ ...filters, status: event.target.value })}
+              value={filters.status}
+            >
+              <option value="">All statuses</option>
+              <option value="complete">Complete</option>
+              <option value="partial">Partial</option>
+              <option value="unavailable">Unavailable</option>
+              <option value="failed">Failed</option>
+              <option value="stale">Stale</option>
+            </select>
+          </label>
+          <button
+            className="button button-secondary button-full"
+            disabled={!active}
+            onClick={() => onChange(emptyFilters)}
+            type="button"
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
     </section>
   );
 }

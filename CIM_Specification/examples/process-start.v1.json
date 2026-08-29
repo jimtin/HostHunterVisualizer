@@ -1,0 +1,62 @@
+{
+  "@timestamp": "2026-08-29T04:12:31.427Z",
+  "ecs": { "version": "9.5.0" },
+  "event": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "kind": "event",
+    "category": ["process"],
+    "type": ["start"],
+    "action": "process-started",
+    "dataset": "hosthunter.process_start",
+    "module": "hosthunter",
+    "provider": "HostHunter",
+    "created": "2026-08-29T04:12:33.000Z",
+    "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "agent": {
+    "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "name": "hosthunter-controller",
+    "type": "hosthunter",
+    "version": "0.6.0"
+  },
+  "host": {
+    "id": "hh_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "hostname": "WIN-CLIENT-01",
+    "name": "win-client-01.lab.example"
+  },
+  "process": {
+    "pid": 700,
+    "name": "rundll32.exe",
+    "executable": "C:\\Windows\\System32\\rundll32.exe",
+    "command_line": "rundll32.exe example.dll,EntryPoint",
+    "token_elevation": "limited",
+    "integrity_level": "medium",
+    "parent": { "pid": 3700, "name": "explorer.exe", "executable": "C:\\Windows\\explorer.exe" }
+  },
+  "user": { "id": "S-1-5-18", "name": "WIN-CLIENT-01$", "domain": "LAB", "logon_id": "999" },
+  "hosthunter": {
+    "schema": { "name": "process.start", "version": "1.0.0" },
+    "collection_run": { "id": "22222222-2222-4222-8222-222222222222" },
+    "source": {
+      "provider": "Microsoft-Windows-Security-Auditing",
+      "channel": "Security",
+      "event_code": "4688",
+      "event_version": 2,
+      "record_id": "2814",
+      "computer": "WIN-CLIENT-01.lab.example"
+    },
+    "process": {
+      "target_user": {
+        "id": "S-1-5-21-1000",
+        "name": "analyst",
+        "domain": "LAB",
+        "logon_id": "4872944"
+      }
+    },
+    "provenance": {
+      "transport": "event-log-export",
+      "collected_at": "2026-08-29T04:12:33.000Z",
+      "normalizer": { "name": "HostHunter.Security4688", "version": "1.0.0" }
+    }
+  }
+}

@@ -19,7 +19,9 @@ test.beforeEach(async ({ page, request }) => {
 test("@critical E2E-04 selects the same evidence through graph, list, and keyboard paths", async ({
   page,
 }) => {
-  await page.getByTestId(`host-map-node-${graphHostId}`).click();
+  const graphProxy = page.getByTestId(`host-map-node-${graphHostId}`);
+  await graphProxy.focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByLabel("Host details")).toContainText("GRAPH-HOST");
   await expect(page.getByLabel("Host details")).toContainText("LAB.EXAMPLE");
 

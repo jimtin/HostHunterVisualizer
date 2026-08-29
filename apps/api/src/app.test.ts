@@ -8,6 +8,7 @@ import { sha256 } from "./security.js";
 import {
   InactiveRun,
   type Observation,
+  type ProcessStartEvent,
   type RunReceipt,
   type RunRequest,
   StaleRun,
@@ -37,12 +38,37 @@ const run: RunRequest = {
 const observation = JSON.parse(
   readFileSync(
     resolve(
-      fileURLToPath(new URL("../../../packages/contracts/examples/", import.meta.url)),
+      fileURLToPath(new URL("../../../CIM_Specification/examples/", import.meta.url)),
       "windows-complete.v1.json",
     ),
     "utf8",
   ),
 ) as Observation;
+const processStart = JSON.parse(
+  readFileSync(
+    resolve(
+      fileURLToPath(new URL("../../../CIM_Specification/examples/", import.meta.url)),
+      "process-start.v1.json",
+    ),
+    "utf8",
+  ),
+) as ProcessStartEvent;
+const processStarts = [
+  "process-start-4688-v0.v1.json",
+  "process-start-4688-v1.v1.json",
+  "process-start.v1.json",
+].map(
+  (name) =>
+    JSON.parse(
+      readFileSync(
+        resolve(
+          fileURLToPath(new URL("../../../CIM_Specification/examples/", import.meta.url)),
+          name,
+        ),
+        "utf8",
+      ),
+    ) as ProcessStartEvent,
+);
 
 class FakeStore implements Store {
   sessions = new Set<string>();
@@ -50,11 +76,27 @@ class FakeStore implements Store {
   observationError?: Error;
   closed = false;
   readyStatus = true;
+  activeRunId: string | null = null;
+  producerStatusError?: Error;
+  forensicError?: Error;
+  forensicStatus: "created" | "replayed" = "created";
   runStatus: "activated" | "replayed" = "activated";
   observationStatus: "created" | "replayed" = "created";
   events = [] as Awaited<ReturnType<Store["revisionEvents"]>>;
   async ready() {
     return this.readyStatus;
+  }
+  async producerStatus() {
+    if (this.producerStatusError) throw this.producerStatusError;
+    return {
+      status: "ready" as const,
+      service: "hosthunter-visualizer" as const,
+      api_version: "1.0.0" as const,
+      collection_run_schema_version: "1.0.0" as const,
+      host_observation_schema_version: "1.0.0" as const,
+      process_event_schema_version: "1.0.0" as const,
+      active_collection_run_id: this.activeRunId,
+    };
   }
   async activateRun(_request: RunRequest, _raw: Buffer, digest: string): Promise<RunReceipt> {
     if (this.runError) throw this.runError;
@@ -75,6 +117,32 @@ class FakeStore implements Store {
       host_id: value.host.id,
       content_sha256: digest,
       received_at: "2026-08-28T01:02:04.000Z",
+    };
+  }
+  async ingestForensicEvent(value: ProcessStartEvent, _raw: Buffer, digest: string) {
+    if (this.forensicError) throw this.forensicError;
+    return {
+      status: this.forensicStatus,
+      collection_run_id: value.hosthunter.collection_run.id,
+      event_id: value.event.id,
+      host_id: value.host.id,
+      event_type: "process.start" as const,
+      schema_version: "1.0.0" as const,
+      processing_state: "pending" as const,
+      content_sha256: digest,
+      received_at: "2026-08-29T04:12:34.000Z",
+    };
+  }
+  async processPendingEvents() {
+    return 0;
+  }
+  async processWindow(endpointId: string) {
+    return {
+      endpoint_id: endpointId,
+      items: [],
+      limit: 200,
+      has_more: false,
+      processing: { pending: 0, retrying: 0, failed: 0, failures: [] },
     };
   }
   async createSession(hash: string) {
@@ -125,6 +193,46 @@ function signed(body: object) {
 }
 
 describe("API contract", () => {
+  it("reports authenticated producer compatibility without mutating a run", async () => {
+    const store = new FakeStore();
+    store.activeRunId = run.collection_run_id;
+    const app = buildApp(config, store);
+    expect((await app.inject({ method: "GET", url: "/api/v1/producer/status" })).statusCode).toBe(
+      401,
+    );
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/producer/status",
+      headers: { authorization: "Bearer producer-secret" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.json()).toEqual({
+      status: "ready",
+      service: "hosthunter-visualizer",
+      api_version: "1.0.0",
+      collection_run_schema_version: "1.0.0",
+      host_observation_schema_version: "1.0.0",
+      process_event_schema_version: "1.0.0",
+      active_collection_run_id: run.collection_run_id,
+    });
+    await app.close();
+  });
+
+  it("does not expose producer-status persistence failures", async () => {
+    const store = new FakeStore();
+    store.producerStatusError = new Error("database details");
+    const app = buildApp(config, store);
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/producer/status",
+      headers: { authorization: "Bearer producer-secret" },
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.body).not.toContain("database details");
+    await app.close();
+  });
+
   it("activates signed collection runs", async () => {
     const app = buildApp(config, new FakeStore());
     const request = signed(run);
@@ -345,7 +453,9 @@ describe("API contract", () => {
       payload: { password: "operator-secret" },
     });
     const setCookie = login.headers["set-cookie"];
-    const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)!.split(";")[0]!;
+    const cookieHeader = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+    expect(cookieHeader).toBeDefined();
+    const cookie = cookieHeader?.split(";")[0] ?? "";
     expect(login.headers["set-cookie"]).not.toContain("Secure");
     expect(login.json()).toEqual({ authenticated: true });
     expect(login.headers["cache-control"]).toBe("no-store");
@@ -420,6 +530,18 @@ describe("API contract", () => {
     await app.close();
   });
 
+  it("serves the same-origin browser shell when a web distribution is configured", async () => {
+    const app = buildApp(
+      { ...config, webDistDir: resolve(fileURLToPath(new URL("../../web/", import.meta.url))) },
+      new FakeStore(),
+    );
+    const response = await app.inject({ method: "GET", url: "/investigation" });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toContain("text/html");
+    expect(response.body).toContain("HostHunter");
+    await app.close();
+  });
+
   it("rate limits password attempts with a contract-shaped response", async () => {
     const app = buildApp({ ...config, loginRateLimitMax: 2 }, new FakeStore());
     await app.inject({
@@ -443,6 +565,135 @@ describe("API contract", () => {
     await app.close();
   });
 
+  it("accepts only canonical registered process starts and exposes bounded reads", async () => {
+    const store = new FakeStore();
+    const app = buildApp(config, store);
+    for (const event of processStarts) {
+      const body = signed(event);
+      const response = await app.inject({
+        method: "PUT",
+        url: `/api/v1/collection-runs/${event.hosthunter.collection_run.id}/events/${event.event.id}`,
+        headers: body.headers,
+        payload: body.payload,
+      });
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toMatchObject({
+        event_type: "process.start",
+        schema_version: "1.0.0",
+        processing_state: "pending",
+      });
+    }
+
+    const native = structuredClone(processStart) as ProcessStartEvent & {
+      process: ProcessStartEvent["process"] & { native_pid: string };
+    };
+    native.event.id = "11111111-1111-4111-8111-111111111112";
+    native.process.native_pid = "0x2bc";
+    const bad = signed(native);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/api/v1/collection-runs/${native.hosthunter.collection_run.id}/events/${native.event.id}`,
+          headers: bad.headers,
+          payload: bad.payload,
+        })
+      ).statusCode,
+    ).toBe(422);
+
+    const unknown = structuredClone(processStart);
+    unknown.event.id = "11111111-1111-4111-8111-111111111113";
+    unknown.hosthunter.schema.name = "user.login" as "process.start";
+    const unregistered = signed(unknown);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/api/v1/collection-runs/${unknown.hosthunter.collection_run.id}/events/${unknown.event.id}`,
+          headers: unregistered.headers,
+          payload: unregistered.payload,
+        })
+      ).json(),
+    ).toMatchObject({ status: 422, code: "schema_not_registered" });
+
+    const mismatch = signed(processStart);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/api/v1/collection-runs/${processStart.hosthunter.collection_run.id}/events/11111111-1111-4111-8111-111111111114`,
+          headers: mismatch.headers,
+          payload: mismatch.payload,
+        })
+      ).json(),
+    ).toMatchObject({ status: 400, code: "identity_mismatch" });
+
+    store.forensicStatus = "replayed";
+    const replay = signed(processStart);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/api/v1/collection-runs/${processStart.hosthunter.collection_run.id}/events/${processStart.event.id}`,
+          headers: replay.headers,
+          payload: replay.payload,
+        })
+      ).statusCode,
+    ).toBe(200);
+    store.forensicError = new StoreConflict("conflict");
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/api/v1/collection-runs/${processStart.hosthunter.collection_run.id}/events/${processStart.event.id}`,
+          headers: replay.headers,
+          payload: replay.payload,
+        })
+      ).statusCode,
+    ).toBe(409);
+    store.forensicError = new InactiveRun("inactive");
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/api/v1/collection-runs/${processStart.hosthunter.collection_run.id}/events/${processStart.event.id}`,
+          headers: replay.headers,
+          payload: replay.payload,
+        })
+      ).json(),
+    ).toMatchObject({ code: "inactive_collection_run" });
+    store.forensicError = undefined;
+
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/operator/session",
+      payload: { password: "operator-secret" },
+    });
+    const setCookie = login.headers["set-cookie"];
+    const cookieHeader = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+    expect(cookieHeader).toBeDefined();
+    const cookie = cookieHeader?.split(";")[0] ?? "";
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/investigation/hosts/${processStart.host.id}/processes?limit=200`,
+          headers: { cookie },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/investigation/hosts/${processStart.host.id}/processes?limit=501`,
+          headers: { cookie },
+        })
+      ).statusCode,
+    ).toBe(400);
+    await app.close();
+  });
+
   it("streams revision events to authenticated operators", async () => {
     const store = new FakeStore();
     store.events = [
@@ -460,14 +711,17 @@ describe("API contract", () => {
       payload: { password: "operator-secret" },
     });
     const setCookie = login.headers["set-cookie"];
-    const cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie)!.split(";")[0]!;
+    const cookieHeader = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+    if (!cookieHeader) throw new Error("login did not set an operator cookie");
+    const cookie = cookieHeader.split(";")[0] ?? "";
     const address = await app.listen({ host: "127.0.0.1", port: 0 });
     const controller = new AbortController();
     const response = await fetch(`${address}/api/v1/investigation/events`, {
       headers: { cookie },
       signal: controller.signal,
     });
-    const chunk = await response.body!.getReader().read();
+    if (!response.body) throw new Error("event stream did not return a response body");
+    const chunk = await response.body.getReader().read();
     expect(new TextDecoder().decode(chunk.value)).toContain("event: revision");
     controller.abort();
     await app.close();

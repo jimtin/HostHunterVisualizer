@@ -1,0 +1,52 @@
+{
+  "@timestamp": "2026-08-29T04:11:00.000Z",
+  "ecs": { "version": "9.5.0" },
+  "event": {
+    "id": "11111111-1111-4111-8111-111111111119",
+    "kind": "event",
+    "category": ["process"],
+    "type": ["start"],
+    "action": "process-started",
+    "dataset": "hosthunter.process_start",
+    "module": "hosthunter",
+    "provider": "HostHunter",
+    "created": "2026-08-29T04:11:02.000Z",
+    "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "agent": {
+    "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "name": "hosthunter-controller",
+    "type": "hosthunter",
+    "version": "0.6.0"
+  },
+  "host": {
+    "id": "hh_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "hostname": "WIN-CLIENT-01"
+  },
+  "process": {
+    "pid": 680,
+    "name": "powershell.exe",
+    "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    "command_line": "powershell.exe -NoProfile",
+    "token_elevation": "limited",
+    "parent": { "pid": 640 }
+  },
+  "user": { "id": "S-1-5-21-1000", "name": "analyst", "domain": "LAB", "logon_id": "4872944" },
+  "hosthunter": {
+    "schema": { "name": "process.start", "version": "1.0.0" },
+    "collection_run": { "id": "22222222-2222-4222-8222-222222222222" },
+    "source": {
+      "provider": "Microsoft-Windows-Security-Auditing",
+      "channel": "Security",
+      "event_code": "4688",
+      "event_version": 1,
+      "record_id": "2813",
+      "computer": "WIN-CLIENT-01"
+    },
+    "provenance": {
+      "transport": "event-log-export",
+      "collected_at": "2026-08-29T04:11:02.000Z",
+      "normalizer": { "name": "HostHunter.Security4688", "version": "1.0.0" }
+    }
+  }
+}

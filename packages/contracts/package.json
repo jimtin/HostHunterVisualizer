@@ -5,7 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./host-observation-schema": "./schemas/host-details-observation.v1.schema.json"
+    "./host-observation-schema": "./schemas/host-details-observation.v1.schema.json",
+    "./producer-status-schema": "./schemas/producer-status.v1.schema.json",
+    "./forensic-event-envelope-schema": "./schemas/forensic-event-envelope.v1.schema.json",
+    "./process-start-schema": "./schemas/process-start.v1.schema.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

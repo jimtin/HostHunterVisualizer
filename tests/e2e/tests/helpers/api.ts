@@ -224,6 +224,97 @@ export async function ingestHost(
   return { eventId, hostId };
 }
 
+export function makeProcessStart(
+  runId: string,
+  hostId: string,
+  seed: {
+    pid: number;
+    name: string;
+    executable: string;
+    parentPid: number;
+    parentName?: string;
+    commandLine?: string;
+    occurredAt: string;
+    recordId: string;
+  },
+) {
+  const eventId = randomUUID();
+  return {
+    eventId,
+    event: {
+      "@timestamp": seed.occurredAt,
+      ecs: { version: "9.5.0" },
+      event: {
+        id: eventId,
+        kind: "event",
+        category: ["process"],
+        type: ["start"],
+        action: "process-started",
+        dataset: "hosthunter.process_start",
+        module: "hosthunter",
+        provider: "HostHunter",
+        created: seed.occurredAt,
+        hash: createHash("sha256").update(`${runId}:${eventId}`).digest("hex"),
+      },
+      agent: {
+        id: "22222222-2222-4222-8222-222222222222",
+        name: "hosthunter-e2e-controller",
+        type: "hosthunter",
+        version: "e2e",
+      },
+      host: { id: hostId, hostname: "PROCESS-HOST", name: "process-host.lab.example" },
+      process: {
+        pid: seed.pid,
+        name: seed.name,
+        executable: seed.executable,
+        ...(seed.commandLine ? { command_line: seed.commandLine } : {}),
+        token_elevation: "limited",
+        integrity_level: "medium",
+        parent: { pid: seed.parentPid, ...(seed.parentName ? { name: seed.parentName } : {}) },
+      },
+      user: { id: "S-1-5-18", name: "PROCESS-HOST$", domain: "LAB", logon_id: "999" },
+      hosthunter: {
+        schema: { name: "process.start", version: "1.0.0" },
+        collection_run: { id: runId },
+        source: {
+          provider: "Microsoft-Windows-Security-Auditing",
+          channel: "Security",
+          event_code: "4688",
+          event_version: 2,
+          record_id: seed.recordId,
+          computer: "PROCESS-HOST.lab.example",
+        },
+        process: {
+          target_user: { id: "S-1-5-21-1000", name: "analyst", domain: "LAB", logon_id: "42" },
+        },
+        provenance: {
+          transport: "event-log-export",
+          collected_at: seed.occurredAt,
+          normalizer: { name: "HostHunter.Security4688", version: "1.0.0" },
+        },
+      },
+    },
+  };
+}
+
+export async function ingestProcessStart(
+  request: APIRequestContext,
+  runId: string,
+  hostId: string,
+  seed: Parameters<typeof makeProcessStart>[2],
+): Promise<string> {
+  const { eventId, event } = makeProcessStart(runId, hostId, seed);
+  const body = JSON.stringify(event);
+  const response = await request.put(
+    `${baseURL}/api/v1/collection-runs/${runId}/events/${eventId}`,
+    { data: body, headers: headers(body) },
+  );
+  if (response.status() !== 201) {
+    throw new Error(`ingest process failed (${response.status()}): ${await response.text()}`);
+  }
+  return eventId;
+}
+
 export async function seedHosts(
   request: APIRequestContext,
   seeds: HostSeed[],

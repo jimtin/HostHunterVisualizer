@@ -10,10 +10,12 @@ import fastifyStatic from "@fastify/static";
 import type { ValidateFunction } from "ajv";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import type { Config } from "./config.js";
+import { defaultForensicEventRegistry } from "./forensic-event-registry.js";
 import { createSessionToken, safeEqual, sha256 } from "./security.js";
 import {
   InactiveRun,
   type Observation,
+  type ProcessStartEvent,
   type RunRequest,
   StaleRun,
   type Store,
@@ -34,10 +36,10 @@ type BodyWithRaw = Record<string, unknown> & { [RAW_BODY]?: Buffer };
 function compileSchema(name: string): ValidateFunction {
   const ajv = new Ajv2020({ allErrors: true, strict: false });
   addFormats(ajv);
-  const path = resolve(
-    fileURLToPath(new URL("../../../packages/contracts/schemas/", import.meta.url)),
-    name,
+  const schemaDirectory = resolve(
+    fileURLToPath(new URL("../../../CIM_Specification/schemas/", import.meta.url)),
   );
+  const path = resolve(schemaDirectory, name);
   return ajv.compile(JSON.parse(readFileSync(path, "utf8")));
 }
 
@@ -70,6 +72,7 @@ export function buildApp(config: Config, store: Store) {
   const app = Fastify({ logger: false, bodyLimit: JSON_LIMIT });
   const validateRun = compileSchema("collection-run.v1.schema.json");
   const validateObservation = compileSchema("host-details-observation.v1.schema.json");
+  const forensicEvents = defaultForensicEventRegistry();
 
   app.register(cookie);
   app.register(helmet, {
@@ -177,6 +180,10 @@ export function buildApp(config: Config, store: Store) {
     (await store.ready()) ? { status: "ready" } : reply.code(503).send({ status: "unavailable" }),
   );
 
+  app.get("/api/v1/producer/status", { preHandler: [producerLimit, producerAuth] }, async () =>
+    store.producerStatus(),
+  );
+
   app.put<{ Params: { collection_run_id: string }; Body: RunRequest }>(
     "/api/v1/collection-runs/:collection_run_id",
     { preHandler: [producerLimit, producerAuth] },
@@ -242,6 +249,48 @@ export function buildApp(config: Config, store: Store) {
     },
   );
 
+  app.put<{ Params: { collection_run_id: string; event_id: string }; Body: ProcessStartEvent }>(
+    "/api/v1/collection-runs/:collection_run_id/events/:event_id",
+    { preHandler: [producerLimit, producerAuth] },
+    async (request, reply) => {
+      const signed = rawAndDigest(request, reply);
+      if (!signed) return;
+      const validation = forensicEvents.validate(request.body);
+      if (
+        !UUID.test(request.params.collection_run_id) ||
+        !UUID.test(request.params.event_id) ||
+        !validation.ok
+      )
+        return problem(
+          reply,
+          422,
+          validation.ok ? "schema_invalid" : validation.code,
+          "Forensic event payload is invalid",
+          validation.ok ? undefined : validation.errors?.[0]?.message,
+        );
+      if (
+        request.params.collection_run_id !== request.body.hosthunter.collection_run.id ||
+        request.params.event_id !== request.body.event.id
+      )
+        return problem(reply, 400, "identity_mismatch", "Path and body identities differ");
+      try {
+        const receipt = await store.ingestForensicEvent(
+          validation.event,
+          signed.raw,
+          signed.digest,
+        );
+        void store.processPendingEvents().catch(() => undefined);
+        return reply.code(receipt.status === "created" ? 201 : 200).send(receipt);
+      } catch (error) {
+        if (error instanceof StoreConflict)
+          return problem(reply, 409, "idempotency_conflict", "Forensic event identity conflict");
+        if (error instanceof InactiveRun)
+          return problem(reply, 409, "inactive_collection_run", "Collection run is not active");
+        throw error;
+      }
+    },
+  );
+
   app.post<{ Body: { password?: unknown } }>(
     "/api/v1/operator/session",
     { preHandler: loginLimit },
@@ -289,6 +338,35 @@ export function buildApp(config: Config, store: Store) {
       return host ? { host } : problem(reply, 404, "not_found", "Host not found");
     },
   );
+  app.get<{
+    Params: { endpoint_id: string };
+    Querystring: { limit?: string; search?: string; from?: string; to?: string };
+  }>(
+    "/api/v1/investigation/hosts/:endpoint_id/processes",
+    { preHandler: operatorAuth },
+    async (request, reply) => {
+      if (!ENDPOINT_ID.test(request.params.endpoint_id))
+        return problem(reply, 404, "not_found", "Host not found");
+      const limit = request.query.limit === undefined ? 200 : Number(request.query.limit);
+      if (
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > 500 ||
+        (request.query.search?.length ?? 0) > 256
+      )
+        return problem(reply, 400, "malformed_request", "Process query is invalid");
+      for (const value of [request.query.from, request.query.to]) {
+        if (value !== undefined && Number.isNaN(Date.parse(value)))
+          return problem(reply, 400, "malformed_request", "Process time bound is invalid");
+      }
+      return store.processWindow(request.params.endpoint_id, {
+        limit,
+        ...(request.query.search ? { search: request.query.search } : {}),
+        ...(request.query.from ? { from: request.query.from } : {}),
+        ...(request.query.to ? { to: request.query.to } : {}),
+      });
+    },
+  );
   app.get("/api/v1/investigation/events", { preHandler: operatorAuth }, async (request, reply) => {
     const rawLastId = request.headers["last-event-id"];
     let revision = typeof rawLastId === "string" && /^\d+$/.test(rawLastId) ? Number(rawLastId) : 0;
@@ -324,6 +402,14 @@ export function buildApp(config: Config, store: Store) {
     app.register(fastifyStatic, { root: config.webDistDir, wildcard: false });
     app.get("/*", async (_request, reply) => reply.sendFile("index.html"));
   }
-  app.addHook("onClose", async () => store.close());
+  const processorPoll = setInterval(
+    () => void store.processPendingEvents().catch(() => undefined),
+    1_000,
+  );
+  processorPoll.unref();
+  app.addHook("onClose", async () => {
+    clearInterval(processorPoll);
+    await store.close();
+  });
   return app;
 }

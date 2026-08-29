@@ -1,6 +1,8 @@
 import type {
   HostDetail as ContractHostDetail,
   HostSummary as ContractHostSummary,
+  ProcessStartItem as ContractProcessStartItem,
+  ProcessWindowResponse as ContractProcessWindowResponse,
   InvestigationResponse,
 } from "@hosthunter/contracts";
 
@@ -58,6 +60,9 @@ export interface CimObservation {
 export type HostDetail = Omit<ContractHostDetail, "observation"> & { observation: CimObservation };
 
 export type ConnectionState = "connected" | "reconnecting" | "offline";
+
+export type ProcessStartItem = ContractProcessStartItem;
+export type ProcessWindowResponse = ContractProcessWindowResponse;
 
 export interface HostFilters {
   search: string;

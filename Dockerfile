@@ -25,7 +25,7 @@ ENV WEB_DIST_DIR=/app/apps/web/dist
 ENV PORT=3000
 COPY --from=api-runtime --chown=node:node /runtime/apps/api /app/apps/api
 COPY --from=build --chown=node:node /workspace/apps/web/dist /app/apps/web/dist
-COPY --from=build --chown=node:node /workspace/packages/contracts/schemas /app/packages/contracts/schemas
+COPY --from=build --chown=node:node /workspace/CIM_Specification /app/CIM_Specification
 COPY --from=build --chown=node:node /workspace/migrations /app/migrations
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
   && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

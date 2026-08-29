@@ -1,63 +1,86 @@
-# HostHunter Target Host Details Specification
+# HostHunter CIM Specification
 
-Status: CONFIRMED PRODUCT CONTRACT; IMPLEMENTATION NOT STARTED
+Status: **NORMATIVE SPECIFICATION DRAFT - IMPLEMENTATION MUST BE RECONCILED**
 
-Contract version: `1.0.0-draft.1`
+Contract family: `1.x`<br>
+JSON Schema: 2020-12<br>
+ECS baseline: `9.5.0`
 
-ECS baseline: `9.5.0` (checked against the current Elastic field reference on
-2026-08-28)
+This folder is the shared producer/consumer contract between HostHunter and
+HostHunter Visualizer. The normative files must remain byte-compatible in both
+repositories. Implementation code and historical planning documents do not
+override this folder.
 
-This folder is the shared, implementation-neutral contract for target-host
-details collected by HostHunter and consumed by the HostHunter visualizer.
-HostHunter and visualizer agents must use these files rather than inventing a
-second field model.
+## Normative Files
 
-## Normative files
-
-- [Host-details ECS mapping](host-details-ecs-v1.md) defines semantics,
-  collection behavior, identity, security boundaries, and field sources.
-- [JSON Schema](schemas/host-details-observation.v1.schema.json) defines the
-  accepted versioned observation document.
-- [Collection-run schema](schemas/collection-run.v1.schema.json) defines the
-  explicit start/reset signal. A visualizer or PostgreSQL restart does not
-  imply a new collection run.
-- [OpenAPI contract](openapi/host-details-ingest.v1.openapi.yaml) defines the
-  authenticated idempotent collection-run and host-observation boundaries.
+- [Collected data structures](collected-data-structures-v1.md) defines every
+  current and planned structure, its meaning, collection rules, source truth,
+  correlation limits, and required fixtures.
+- [Host-details ECS mapping](host-details-ecs-v1.md) defines the detailed Phase
+  1 host observation semantics.
+- [Collection-run schema](schemas/collection-run.v1.schema.json) defines
+  explicit mission activation.
+- [Producer-status schema](schemas/producer-status.v1.schema.json) defines the
+  authenticated compatibility/readiness receipt.
+- [Host-details schema](schemas/host-details-observation.v1.schema.json) defines
+  one immutable Phase 1 endpoint observation.
+- [Forensic event envelope](schemas/forensic-event-envelope.v1.schema.json)
+  defines the common immutable forensic-event fields.
+- [Process-start schema](schemas/process-start.v1.schema.json) defines the first
+  registered event type: normalized Windows Security Event 4688 versions 0-2.
+- [HostHunter forensic producer contract](hosthunter-forensic-event-producer-v1.md)
+  defines the producer-side decoding and canonicalization obligation.
+- [Producer OpenAPI](openapi/host-details-ingest.v1.openapi.yaml) defines the
+  currently frozen Phase 1 status, mission, and host-observation HTTP behavior.
 - [Complete Windows example](examples/windows-complete.v1.json) and
-  [partial Linux example](examples/linux-partial.v1.json) are synthetic,
-  non-production fixtures.
+  [partial Linux example](examples/linux-partial.v1.json) are synthetic Phase 1
+  fixtures.
+- Process-start examples for Security Event 4688 versions 0, 1, and 2 are
+  synthetic normalized Phase 2 fixtures.
 
-If prose and a machine-readable file disagree, the JSON Schema controls the
-payload shape and the OpenAPI document controls HTTP behavior. Such a conflict
-is a contract defect and must be fixed before implementation.
+The Phase 2 event route, receipts, schemas, migrations, projection, and browser
+read model are implemented by the visualizer. HostHunter producer delivery is
+a separate repository obligation defined by the producer contract.
 
-## Confirmed product decisions
+## Authority Order
 
-1. The public cmdlet is named `Get-TargetHostDetails`.
-2. `Set-HHTarget` collects host details after authenticated validation on first
-   onboarding. Missing fields do not prevent a usable target from being saved.
-3. `Get-TargetHostDetails` always performs a fresh collection. With no `-Name`
-   it collects every active target; `-Name` selects one to eight saved targets.
-4. HostHunter preserves an opaque endpoint ID across hostname/address changes
-   and removal/re-addition when protected native identity evidence matches.
-   Ambiguous evidence never merges endpoints.
-5. All controller-to-managed-host contact continues through the private
-   `Invoke-HHManagedHostOperation` engine and its sole SSH adapter. The new
-   semantic operation is `GetHostDetails`.
-6. The visualizer is an internal Docker component, not a managed host. Its
-   private producer API uses the separately approved Docker-private producer
-   network and does not create another endpoint transport.
-7. HostHunter records a valid complete or partial observation before API
-   delivery. Visualizer unavailability cannot change the target or collection
-   verdict, discard evidence, or cause an in-command retry loop.
+1. JSON Schema controls payload shape.
+2. OpenAPI controls HTTP behavior for operations it contains.
+3. `collected-data-structures-v1.md` and the ECS mapping control semantics.
+4. Golden fixtures demonstrate valid examples but do not widen the schemas.
 
-## Deliberate exclusions
+Any disagreement is a blocking contract defect.
 
-The contract contains no password, private key, SSH host-key fingerprint,
-credential-storage state, current username, command text, raw audit artifact,
-SQLite key/anchor, PostgreSQL detail, browser state, process event, continuous
-monitoring data, connection duration, failure counter, or retry schedule.
+## Confirmed Truth Rules
 
-The current HostHunter release still exports eleven cmdlets. This folder is a
-design artifact and does not itself add the twelfth cmdlet, database migration,
-container service, API, or runtime behavior.
+- One opaque stable `host.id` represents one endpoint.
+- Hostname and IP address are not stable identity.
+- Domain/workgroup membership is explicit endpoint metadata only.
+- Missing membership is `unknown` and is never inferred.
+- HostHunter records immutable source evidence before API delivery.
+- A restart does not create a mission.
+- A new mission requires explicit operator choice.
+- Stopping visualization pauses publishing and preserves the mission.
+- All forensic information uses one event route with registered named schemas;
+  it is not arbitrary JSON or raw-log ingest.
+- PID alone is not a stable process identity.
+- Process stops are not part of the initial registered event contract.
+- Process events never populate or alter host membership.
+
+## Change Control
+
+A contract change is complete only when:
+
+- both repositories contain byte-compatible normative files;
+- schema and OpenAPI validation pass;
+- synthetic secret-free golden fixtures cover success, partial, missing, replay,
+  and conflict behavior;
+- producer and consumer contract tests pass locally in containers;
+- unsupported major versions fail clearly;
+- migrations follow expand/deploy/contract sequencing.
+
+## Security Exclusions
+
+No contract document may contain passwords, tokens, keys, SSH fingerprints,
+raw native machine IDs, database secrets, audit keys/anchors, browser
+credentials, real private hostnames, or production evidence.

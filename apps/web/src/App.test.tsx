@@ -124,7 +124,7 @@ describe("App", () => {
     const user = userEvent.setup();
     render(<App />);
     await screen.findByRole("region", { name: "Host list" });
-    await user.type(screen.getByPlaceholderText(/Search hostname/), "FIN");
+    await user.type(screen.getByPlaceholderText(/Search hosts or domains/), "FIN");
     await user.click(
       within(screen.getByRole("region", { name: "Host list" })).getByRole("button", {
         name: /FIN-WS01/,
@@ -180,5 +180,47 @@ describe("App", () => {
     expect(await screen.findByText("Host projection missing")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "FIN-WS01" })).toBeInTheDocument();
+  });
+
+  it("opens, dismisses, and restores focus for compact roster and detail panels", async () => {
+    const user = userEvent.setup();
+    let mediaListener: (() => void) | undefined;
+    const media = {
+      matches: true,
+      addEventListener: vi.fn((_event: string, listener: () => void) => {
+        mediaListener = listener;
+      }),
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => media),
+    );
+    render(<App />);
+
+    const hostsTrigger = await screen.findByRole("button", { name: /Hosts/ });
+    await user.click(hostsTrigger);
+    const roster = screen.getByRole("dialog", { name: "Host roster" });
+    expect(roster).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(hostsTrigger).toHaveFocus());
+
+    await user.click(hostsTrigger);
+    await user.click(within(roster).getByRole("button", { name: /FIN-WS01/ }));
+    const details = await screen.findByRole("dialog", { name: "Host details" });
+    expect(details).toHaveTextContent("FIN-WS01");
+    await user.click(screen.getByRole("button", { name: "Dismiss open panel" }));
+    expect(details).not.toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Details" })).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Details" }));
+    expect(details).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close endpoint details" }));
+    expect(details).not.toBeVisible();
+
+    media.matches = false;
+    act(() => mediaListener?.());
+    expect(media.removeEventListener).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

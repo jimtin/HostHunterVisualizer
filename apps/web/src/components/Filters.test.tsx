@@ -12,8 +12,9 @@ describe("Filters", () => {
     const { rerender } = render(
       <Filters filters={emptyFilters} hosts={[host]} onChange={onChange} />,
     );
-    await user.type(screen.getByPlaceholderText(/Search hostname/), "FIN");
+    await user.type(screen.getByPlaceholderText(/Search hosts/), "FIN");
     expect(onChange).toHaveBeenCalledWith({ ...emptyFilters, search: "F" });
+    await user.click(screen.getByRole("button", { name: "Filters" }));
     await user.selectOptions(screen.getByLabelText("Membership"), "domain:example.test");
     expect(onChange).toHaveBeenCalledWith({ ...emptyFilters, membership: "domain:example.test" });
     await user.selectOptions(screen.getByLabelText("Operating system"), "Windows");
@@ -24,5 +25,11 @@ describe("Filters", () => {
     );
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(onChange).toHaveBeenLastCalledWith(emptyFilters);
+    await user.click(screen.getByRole("button", { name: "Close filters" }));
+    expect(screen.queryByRole("dialog", { name: "Host filters" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Filters/ })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: /Filters/ }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Host filters" })).not.toBeInTheDocument();
   });
 });

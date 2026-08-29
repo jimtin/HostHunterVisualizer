@@ -14,6 +14,9 @@
 | CP-10 | Search/filter state remains accurate as data changes | Query/filter selector unit tests and bounded read behavior | E2E-05 |
 | CP-11 | Browser failure does not hide evidence | Problem responses, correlation IDs, persistence unavailable behavior | E2E-09, E2E-10 |
 | CP-12 | Clean database and production image boot | Migrate-from-zero, restart/resume, health/readiness, image smoke | Critical smoke journey |
+| CP-13 | HostHunter submits one canonical forensic record | Producer scope, registered schema, path/body identity, digest, replay/conflict | Process journey uses the real producer API |
+| CP-14 | Accepted process start becomes a retryable projection | Atomic event/outbox persistence, restart, retry, derived/unresolved ancestry | E2E-21, E2E-22 |
+| CP-15 | Operator investigates bounded process activity | Auth, host/run/time bounds, stable ordering, complete evidence | E2E-21, E2E-22, E2E-23 |
 
 ## Required API Failure Classes
 
@@ -24,6 +27,13 @@ exhaustion, persistence unavailable, and browser-session expiry.
 
 ## Data Scale Baseline
 
-The first release must prove progressive ingestion and usable rendering for at
-least 25 hosts in one active run. This is a correctness baseline, not a claimed
-maximum capacity.
+The release must prove progressive ingestion for 25 hosts and five million
+forensic records. Browser reads and rendering remain explicitly bounded; this
+is not a requirement to place five million nodes on one Canvas.
+
+The one-time scale proof is `bash scripts/benchmark-5m.sh`. It creates an
+ephemeral unlogged table with the production process-projection structure and
+indexes, loads exactly 5,000,000 synthetic rows across 25 hosts, records an
+`EXPLAIN ANALYZE` bounded read under `artifacts/performance/`, then drops the
+table and test volume. It is intentionally not repeated in every developer
+hook or canonical functional gate.

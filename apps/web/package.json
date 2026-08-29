@@ -13,6 +13,7 @@
   "dependencies": {
     "@hosthunter/contracts": "workspace:*",
     "cytoscape": "3.34.2",
+    "echarts": "6.1.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

@@ -1,3 +1,5 @@
+// biome-ignore-all lint/a11y/noNoninteractiveTabindex: Scrollable tab panels must be keyboard focusable.
+import { forwardRef, useEffect, useRef, useState } from "react";
 import {
   displayValue,
   fieldAbsence,
@@ -7,12 +9,16 @@ import {
   membershipLabel,
 } from "../format";
 import type { FieldResult, HostDetail } from "../types";
+import { ProcessActivity } from "./ProcessActivity";
 
 interface HostDetailsProps {
   detail: HostDetail | null;
   error: string;
   loading: boolean;
   onRetry: () => void;
+  compact?: boolean;
+  open?: boolean;
+  onClose?: () => void;
 }
 
 interface DetailRowProps {
@@ -45,10 +51,57 @@ function resultFor(field: string, results: FieldResult[]): string {
   return fieldAbsence(field, results);
 }
 
-export function HostDetails({ detail, error, loading, onRetry }: HostDetailsProps) {
+const CompactClose = forwardRef<HTMLButtonElement, { compact: boolean; onClose?: () => void }>(
+  function CompactClose({ compact, onClose }, ref) {
+    if (!compact) return null;
+    return (
+      <button
+        aria-label="Close endpoint details"
+        className="icon-button panel-close"
+        onClick={onClose}
+        ref={ref}
+        type="button"
+      >
+        ×
+      </button>
+    );
+  },
+);
+
+export function HostDetails({
+  detail,
+  error,
+  loading,
+  onRetry,
+  compact = false,
+  open = true,
+  onClose,
+}: HostDetailsProps) {
+  const [tab, setTab] = useState<"overview" | "evidence" | "processes">("overview");
+  const overviewTabRef = useRef<HTMLButtonElement>(null);
+  const evidenceTabRef = useRef<HTMLButtonElement>(null);
+  const processesTabRef = useRef<HTMLButtonElement>(null);
+
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (compact && open) closeRef.current?.focus();
+  }, [compact, open]);
+
+  const panelClass = `details-panel ${compact ? "details-sheet" : ""}`;
+  const panelRole = compact ? "dialog" : undefined;
+  const panelHidden = compact && !open;
+
   if (loading) {
     return (
-      <section aria-label="Host details" className="details-panel" aria-live="polite">
+      <section
+        aria-label="Host details"
+        aria-live="polite"
+        className={panelClass}
+        hidden={panelHidden}
+        role={panelRole}
+      >
+        <CompactClose compact={compact} onClose={onClose} ref={closeRef} />
         <div className="detail-skeleton">
           <span />
           <span />
@@ -61,7 +114,13 @@ export function HostDetails({ detail, error, loading, onRetry }: HostDetailsProp
   }
   if (error) {
     return (
-      <section aria-label="Host details" className="details-panel detail-placeholder">
+      <section
+        aria-label="Host details"
+        className={`${panelClass} detail-placeholder`}
+        hidden={panelHidden}
+        role={panelRole}
+      >
+        <CompactClose compact={compact} onClose={onClose} ref={closeRef} />
         <div className="state-icon error" aria-hidden="true">
           !
         </div>
@@ -75,7 +134,13 @@ export function HostDetails({ detail, error, loading, onRetry }: HostDetailsProp
   }
   if (!detail) {
     return (
-      <section aria-label="Host details" className="details-panel detail-placeholder">
+      <section
+        aria-label="Host details"
+        className={`${panelClass} detail-placeholder`}
+        hidden={panelHidden}
+        role={panelRole}
+      >
+        <CompactClose compact={compact} onClose={onClose} ref={closeRef} />
         <div className="state-icon" aria-hidden="true">
           ⌁
         </div>
@@ -107,7 +172,7 @@ export function HostDetails({ detail, error, loading, onRetry }: HostDetailsProp
   const agent = observation.agent ?? {};
 
   return (
-    <section aria-label="Host details" className="details-panel">
+    <section aria-label="Host details" className={panelClass} hidden={panelHidden} role={panelRole}>
       <div className="detail-title">
         <div>
           <p className="eyebrow">Selected endpoint</p>
@@ -121,9 +186,77 @@ export function HostDetails({ detail, error, loading, onRetry }: HostDetailsProp
         >
           {summary.freshness === "stale" ? "Stale" : summary.collection_status}
         </span>
+        <CompactClose compact={compact} onClose={onClose} ref={closeRef} />
       </div>
 
-      <div className="detail-scroll">
+      <div aria-label="Endpoint detail views" className="detail-tabs" role="tablist">
+        <button
+          aria-controls="overview-panel"
+          aria-selected={tab === "overview"}
+          id="overview-tab"
+          onClick={() => setTab("overview")}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowRight") {
+              setTab("evidence");
+              evidenceTabRef.current?.focus();
+            }
+          }}
+          ref={overviewTabRef}
+          role="tab"
+          tabIndex={tab === "overview" ? 0 : -1}
+          type="button"
+        >
+          Overview
+        </button>
+        <button
+          aria-controls="evidence-panel"
+          aria-selected={tab === "evidence"}
+          id="evidence-tab"
+          onClick={() => setTab("evidence")}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              setTab("overview");
+              overviewTabRef.current?.focus();
+            } else if (event.key === "ArrowRight") {
+              setTab("processes");
+              processesTabRef.current?.focus();
+            }
+          }}
+          ref={evidenceTabRef}
+          role="tab"
+          tabIndex={tab === "evidence" ? 0 : -1}
+          type="button"
+        >
+          Evidence
+        </button>
+        <button
+          aria-controls="processes-panel"
+          aria-selected={tab === "processes"}
+          id="processes-tab"
+          onClick={() => setTab("processes")}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              setTab("evidence");
+              evidenceTabRef.current?.focus();
+            }
+          }}
+          ref={processesTabRef}
+          role="tab"
+          tabIndex={tab === "processes" ? 0 : -1}
+          type="button"
+        >
+          Processes
+        </button>
+      </div>
+
+      <div
+        aria-labelledby="overview-tab"
+        className="detail-scroll detail-tab-panel"
+        hidden={tab !== "overview"}
+        id="overview-panel"
+        role="tabpanel"
+        tabIndex={0}
+      >
         <div className="truth-strip">
           <span>Observed</span>
           <strong>{formatDate(summary.observed_at)}</strong>
@@ -257,7 +390,16 @@ export function HostDetails({ detail, error, loading, onRetry }: HostDetailsProp
             absence={resultFor("hosthunter.time_zone.utc_offset_seconds", results)}
           />
         </DetailSection>
+      </div>
 
+      <div
+        aria-labelledby="evidence-tab"
+        className="detail-scroll detail-tab-panel"
+        hidden={tab !== "evidence"}
+        id="evidence-panel"
+        role="tabpanel"
+        tabIndex={0}
+      >
         <DetailSection title="Collection target">
           <DetailRow label="Target name" value={target.name} />
           <DetailRow label="Connection address" value={target.connection_address} />
@@ -320,6 +462,16 @@ export function HostDetails({ detail, error, loading, onRetry }: HostDetailsProp
             <p className="absent">No field-level results were reported.</p>
           )}
         </section>
+      </div>
+      <div
+        aria-labelledby="processes-tab"
+        className="detail-scroll detail-tab-panel process-tab-panel"
+        hidden={tab !== "processes"}
+        id="processes-panel"
+        role="tabpanel"
+        tabIndex={0}
+      >
+        {tab === "processes" && <ProcessActivity endpointId={summary.endpoint_id} />}
       </div>
     </section>
   );

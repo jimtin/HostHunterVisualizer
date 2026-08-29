@@ -18,7 +18,42 @@ describe("HostList", () => {
   });
 
   it("shows the filter-empty state", () => {
-    render(<HostList hosts={[]} selectedId={null} total={2} onSelect={vi.fn()} />);
+    const onViewAll = vi.fn();
+    render(
+      <HostList hosts={[]} selectedId={null} total={2} onSelect={vi.fn()} onViewAll={onViewAll} />,
+    );
     expect(screen.getByText("No hosts match")).toBeInTheDocument();
+    screen.getByRole("button", { name: "View all hosts" }).click();
+    expect(onViewAll).toHaveBeenCalled();
+  });
+
+  it("provides a compact dismissible roster", () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <HostList
+        compact
+        hosts={[host]}
+        open
+        selectedId={null}
+        total={1}
+        onClose={onClose}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("dialog", { name: "Host roster" })).toBeInTheDocument();
+    screen.getByRole("button", { name: "Close host roster" }).click();
+    expect(onClose).toHaveBeenCalled();
+    rerender(
+      <HostList
+        compact
+        hosts={[host]}
+        open={false}
+        selectedId={null}
+        total={1}
+        onClose={onClose}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("dialog", { name: "Host roster" })).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import type { HostDetail, InvestigationSnapshot } from "./types";
+import type { HostDetail, InvestigationSnapshot, ProcessWindowResponse } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -44,6 +44,18 @@ export const api = {
   getInvestigation: () => request<InvestigationSnapshot>("/api/v1/investigation"),
   getHost: (endpointId: string) =>
     request<{ host: HostDetail }>(`/api/v1/investigation/hosts/${encodeURIComponent(endpointId)}`),
+  getProcesses: (
+    endpointId: string,
+    filters: { search?: string; from?: string; to?: string } = {},
+  ) => {
+    const query = new URLSearchParams({ limit: "200" });
+    if (filters.search) query.set("search", filters.search);
+    if (filters.from) query.set("from", filters.from);
+    if (filters.to) query.set("to", filters.to);
+    return request<ProcessWindowResponse>(
+      `/api/v1/investigation/hosts/${encodeURIComponent(endpointId)}/processes?${query}`,
+    );
+  },
 };
 
 export function openInvestigationEvents(

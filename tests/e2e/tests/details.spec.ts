@@ -21,6 +21,13 @@ test("E2E-06 renders complete, partial, stale, unavailable, and failed evidence 
   await expect(details).toContainText(/complete/i);
   await expect(details).toContainText(/Professional/);
   await expect(details).toContainText(/16(?:\.0)? GiB|17179869184/);
+  const overviewTab = page.getByRole("tab", { name: "Overview" });
+  const evidenceTab = page.getByRole("tab", { name: "Evidence" });
+  await evidenceTab.click();
+  await expect(page.getByRole("tabpanel", { name: "Evidence" })).toBeVisible();
+  await evidenceTab.press("ArrowLeft");
+  await expect(overviewTab).toBeFocused();
+  await expect(overviewTab).toHaveAttribute("aria-selected", "true");
 
   await list.getByRole("button", { name: /PARTIAL-HOST/ }).click();
   await expect(details).toContainText(/partial/i);

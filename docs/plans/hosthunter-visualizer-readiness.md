@@ -59,3 +59,13 @@ host list, and same-pane host detail inspector.
 Design readiness: **READY**.  
 Implementation verification: **READY**. The adopted container gate, focused
 evidence, threat model, and testing report are green for the candidate tree.
+
+## Phase 1.1 Visual Follow-up
+
+The approved Catalyst Command coded prototype is now the visual starting point
+for a production UI redesign. The API, PostgreSQL, mission, authentication, CIM,
+and SSE contracts remain unchanged. The full migration, proof, rollout, and
+rollback plan is recorded in
+`docs/plans/catalyst-command-production-redesign.md`. Its Shared Understanding
+Contract was confirmed on 2026-08-29 and the redesign is ready for
+implementation.

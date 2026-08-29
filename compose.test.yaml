@@ -104,6 +104,23 @@ services:
     networks:
       - test
 
+  demo-producer:
+    build:
+      context: .
+      target: runtime
+    working_dir: /app
+    environment:
+      PRODUCER_TOKEN: test-producer-token-with-at-least-32-characters
+      VISUALIZER_URL: http://hosthunter-visualizer:3000
+      HH_DEMO_RUN_ID: 77777777-7777-4777-8777-777777777777
+      HH_DEMO_STARTED_AT: "2026-08-29T20:00:00.000Z"
+    command: ["node", "apps/api/dist/demo-producer.js"]
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - test
+
 networks:
   test:
     internal: true

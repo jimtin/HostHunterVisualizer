@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { BrandLockup } from "./BrandLockup";
 
 interface LoginProps {
   expired?: boolean;
@@ -30,10 +31,8 @@ export function Login({ expired = false, onLogin }: LoginProps) {
   return (
     <main className="login-shell">
       <section className="login-card" aria-labelledby="login-title">
-        <div className="brand-mark" aria-hidden="true">
-          HH
-        </div>
-        <p className="eyebrow">HostHunter Visualizer</p>
+        <BrandLockup />
+        <p className="eyebrow">Local investigation console</p>
         <h1 id="login-title">Operator access</h1>
         <p className="muted">
           Sign in to inspect the active collection run. This console does not initiate collection.
